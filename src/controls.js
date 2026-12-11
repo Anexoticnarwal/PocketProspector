@@ -66,7 +66,7 @@ export class Controls {
       up: this.pressed("w", "arrowup", "up", "thrust"),
       down: this.pressed("s", "arrowdown", "down"),
       drillLeft: this.pressed("a", "arrowleft", "left"),
-      drillRight: this.pressed("d", "arrowright", "right"),
+      drillRight: false,
     };
   }
   takeActions() { const actions = this.actions; this.actions = []; return actions; }

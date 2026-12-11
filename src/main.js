@@ -18,6 +18,8 @@ const STORAGE_KEY = "pocket-prospector-save-v1";
 let saved = null;
 try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null"); } catch { saved = null; }
 let player = new Player(saved?.player);
+let initialBuildingId = world.getBuildingAt(player.x)?.id;
+let skipInitialLanding = player.y <= 1.4;
 if (saved?.mined) world.mined = new Set(saved.mined);
 let running = false;
 let lastTime = 0;
@@ -27,9 +29,6 @@ let shake = 0;
 const camera = { x: 30.5, y: 0, zoom: TILE, width: innerWidth, height: innerHeight };
 const keys = new Map();
 let pixelRatio = 1;
-const itemOrder = ["fuel", "repair", "charge", "teleport"];
-const itemLabels = { fuel: "FUEL", repair: "REPAIR", charge: "CHARGE", teleport: "TELEPORT" };
-let selectedItem = 0;
 
 function resize() {
   pixelRatio = Math.min(2.5, window.devicePixelRatio || 1);
@@ -129,42 +128,72 @@ function interact() {
   });
 }
 
+function refuel() {
+  const cost = Math.ceil((player.maxFuel - player.fuel) * 0.4);
+  if (player.fuel >= player.maxFuel && player.oxygen >= player.maxOxygen) {
+    ui.toast("Fuel tank is already full");
+  } else if (player.cash >= cost) {
+    player.cash -= cost;
+    player.fuel = player.maxFuel;
+    player.oxygen = player.maxOxygen;
+    ui.toast(`Refueled for $${cost}`);
+    save();
+    updateHUD();
+  } else {
+    ui.toast(`Need $${cost} to refuel`);
+  }
+}
+
+function showInventory() {
+  ui.inventory(player, id => {
+    if (useItem(player, world, hooks(), id)) {
+      save();
+      updateHUD();
+      showInventory();
+    }
+  });
+}
+
 function handleActions() {
   for (const action of controls.takeActions()) {
-    if (action === "interact") interact();
-    if (action === "use-item" && useItem(player, world, hooks(), itemOrder[selectedItem])) {
-      save(); updateItemButton();
-    }
-    if (action === "cycle-item") {
-      selectedItem = (selectedItem + 1) % itemOrder.length;
-      updateItemButton();
-    }
+    if (action === "inventory") showInventory();
   }
-  if (controls.pressed("e") && !keys.get("e")) { interact(); keys.set("e", true); }
-  if (!controls.pressed("e")) keys.set("e", false);
   if (controls.pressed(" ") && !keys.get("space")) { audio.ensure(); if (player.upgrades.thruster) audio.play("thrust"); keys.set("space", true); }
   if (!controls.pressed(" ")) keys.set("space", false);
 }
 
 function updateItemButton() {
-  const id = itemOrder[selectedItem];
-  document.querySelector("#item-button").textContent = `USE ${itemLabels[id]} ${player.items[id]}`;
+  document.querySelector(".inventory-button").textContent = `INVENTORY (${player.inventory.length})`;
 }
 
 function update(dt) {
   if (!running) return;
   elapsed += dt;
   handleActions();
+  if (!ui.overlay.classList.contains("hidden")) return;
   const input = controls.getState();
   input.up ||= controls.pressed(" ", "space");
+  const wasGrounded = world.isSolid(player.x, player.y + player.height / 2 + 0.01);
+  const previousBuilding = wasGrounded ? world.getBuildingAt(player.x) : null;
   updatePlayer(player, world, input, dt, hooks());
+  const grounded = world.isSolid(player.x, player.y + player.height / 2 + 0.01);
+  const landedBuilding = grounded ? world.getBuildingAt(player.x) : null;
+  if (landedBuilding && (!wasGrounded || previousBuilding?.id !== landedBuilding.id)) {
+    if (skipInitialLanding && landedBuilding.id === initialBuildingId) skipInitialLanding = false;
+    else {
+      skipInitialLanding = false;
+      if (landedBuilding.id === "fuel") refuel();
+      else interact();
+    }
+  }
   if (elapsed > 6) { save(); elapsed = 0; }
   particles.update(dt);
   camera.x += (player.x - camera.x) * Math.min(1, dt * 5);
   camera.y += (player.y - camera.y) * Math.min(1, dt * 4);
   ui.update(player);
+  updateItemButton();
   const building = player.y <= 1.4 && world.getBuildingAt(player.x);
-  document.querySelector("#prompt").textContent = building ? `Press E / SHOP · ${building.name}` : player.y > 200 ? "ABYSSAL TRENCH · pressure increases with depth" : "";
+  document.querySelector("#prompt").textContent = building ? `${building.id === "fuel" ? "LAND TO REFUEL" : "LAND TO OPEN"} · ${building.name}` : player.y > 200 ? "ABYSSAL TRENCH · pressure increases with depth" : "";
 }
 
 function render() {
@@ -462,7 +491,7 @@ document.querySelector("#pause-button").addEventListener("click", () => {
   running = false; save();
   ui.pause(() => { running = true; }, () => {
     localStorage.removeItem(STORAGE_KEY);
-    world.mined.clear(); player = new Player(); updateItemButton(); updateHUD();
+    world.mined.clear(); player = new Player(); initialBuildingId = world.getBuildingAt(player.x)?.id; skipInitialLanding = true; updateItemButton(); updateHUD();
     ui.menu(() => { running = true; }, resetSave, false);
   });
 });
@@ -470,6 +499,8 @@ function resetSave() {
   localStorage.removeItem(STORAGE_KEY);
   world.mined.clear();
   player = new Player();
+  initialBuildingId = world.getBuildingAt(player.x)?.id;
+  skipInitialLanding = true;
   running = false;
   updateItemButton();
   updateHUD();

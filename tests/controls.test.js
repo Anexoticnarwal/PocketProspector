@@ -42,3 +42,18 @@ test("touch holds survive one pointer releasing before another", () => {
   assert.equal(controls.getState().left, false);
   assert.equal(button.attributes.get("aria-pressed"), "false");
 });
+
+test("directional controls map up to jets and left to drilling", () => {
+  const buttons = ["left", "up", "down", "right"].map(control => new FakeButton(control));
+  const root = { querySelectorAll: selector => selector === "[data-control]" ? buttons : [] };
+  globalThis.window = { addEventListener() {} };
+  const controls = new Controls(root);
+
+  buttons[1].dispatch("pointerdown", 1);
+  assert.equal(controls.getState().up, true);
+  buttons[1].dispatch("pointerup", 1);
+  buttons[0].dispatch("pointerdown", 2);
+  assert.equal(controls.getState().left, true);
+  assert.equal(controls.getState().drillLeft, true);
+  assert.equal(controls.getState().drillRight, false);
+});
