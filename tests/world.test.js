@@ -63,3 +63,24 @@ test("the upgraded pod can drill space rocks below it", () => {
 
   assert.equal(world.isMined(target.x, target.y), true);
 });
+
+test("the starter pod can engage its jets without an upgrade", () => {
+  const world = new World();
+  const player = new Player();
+  const startingFuel = player.fuel;
+
+  updatePlayer(player, world, { up: true }, 0.1);
+
+  assert.ok(player.vy < 0);
+  assert.ok(player.fuel < startingFuel);
+});
+
+test("the starter pod can drill the block to its left", () => {
+  const world = new World();
+  const player = new Player({ x: 30.5, y: 0.6 });
+  player.drillTimer = 1;
+
+  updatePlayer(player, world, { left: true, drillLeft: true }, 1 / 60);
+
+  assert.equal(world.isMined(29, 1), true);
+});

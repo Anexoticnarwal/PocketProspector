@@ -67,7 +67,7 @@ export class UI {
   }
 
   menu(onStart, onReset, saved) {
-    this.show("A new frontier awaits", `<p class="modal-copy">Drill through the crust, dive into the abyss, and prospect the stars. Upgrade your pod, sell what you find, and make it back to base.</p><p class="modal-copy">${saved ? "A saved expedition is ready to continue." : "Your pod is fueled and ready."} <strong>WASD / arrows</strong> move and drill; <strong>Space</strong> thrusts. Touch controls work on phones.</p><div class="menu-actions"><button class="game-button primary" data-action="start">${saved ? "Continue" : "Start Prospecting"}</button><button class="game-button" data-action="reset">Reset Save</button></div>`, action => {
+    this.show("A new frontier awaits", `<p class="modal-copy">Drill through the crust, dive into the abyss, and prospect the stars. Upgrade your pod, sell what you find, and make it back to base.</p><p class="modal-copy">${saved ? "A saved expedition is ready to continue." : "Your pod is fueled and ready."} <strong>Up</strong> engages jets, <strong>Down</strong> drills, <strong>Left</strong> drills sideways, and <strong>Right</strong> steers. Open <strong>Inventory</strong> to view materials and use supplies. Touch controls work on phones.</p><div class="menu-actions"><button class="game-button primary" data-action="start">${saved ? "Continue" : "Start Prospecting"}</button><button class="game-button" data-action="reset">Reset Save</button></div>`, action => {
       if (action === "start") { this.close(); onStart(); }
       if (action === "reset") { onReset(); this.toast("Save reset"); this.close(); this.menu(onStart, onReset, false); }
     });
@@ -121,6 +121,26 @@ export class UI {
         this.close();
       });
     }
+  }
+
+  inventory(player, onUse) {
+    const materialCounts = player.inventory.reduce((counts, id) => {
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+      return counts;
+    }, new Map());
+    const materials = materialCounts.size
+      ? [...materialCounts].map(([id, count]) => {
+        const mineral = MINERALS.find(item => item.id === id);
+        return `${mineral?.name ?? id} ×${count}`;
+      }).join(" · ")
+      : "No materials collected yet.";
+    const usable = CONSUMABLES.filter(item => (player.items[item.id] ?? 0) > 0).map(item =>
+      `<button class="game-button" data-action="inventory-use:${item.id}">Use ${item.name} (${player.items[item.id]})</button>`
+    ).join("");
+    this.show("Inventory", `<p class="modal-copy">Materials: <strong>${player.inventory.length} / ${player.maxCargo}</strong></p><div class="inventory">${materials}</div><p class="modal-copy">Supplies</p><div class="menu-actions">${usable || '<span class="inventory">No supplies carried.</span>'}</div><div class="menu-actions"><button class="game-button" data-action="close">Close</button></div>`, action => {
+      if (action === "close") { this.close(); return; }
+      if (action.startsWith("inventory-use:")) onUse(action.slice(14));
+    });
   }
 
   fail(onRescue) {

@@ -46,15 +46,13 @@ export function updatePlayer(player, world, input, dt, hooks = {}) {
   player.invulnerable = Math.max(0, player.invulnerable - dt);
 
   player.vy += gravity * dt;
-  const moveX = Number(input.right) - Number(input.left);
+  const moveX = Number(Boolean(input.right)) - Number(Boolean(input.left));
   if (moveX) {
     const grounded = world.isSolid(player.x, player.y + player.height / 2 + 0.06);
-    if (grounded || inWater || player.upgrades.thruster > 0) {
-      player.vx += moveX * (grounded ? 180 : 115) * dt;
-      if (input.drillLeft || input.drillRight) tryDrill(player, world, input, dt, hooks);
-    }
+    player.vx += moveX * (grounded ? 180 : 115) * dt;
+    if (input.drillLeft && (grounded || inWater)) tryDrill(player, world, input, dt, hooks);
   }
-  if (input.up && player.upgrades.thruster > 0) {
+  if (input.up) {
     player.vy -= thrust * (inWater && player.upgrades.thruster >= 3 ? 1.8 : 1) * dt;
     player.fuel -= burn * 1.7 * dt;
   }
