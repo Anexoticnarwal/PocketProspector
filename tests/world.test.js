@@ -58,8 +58,7 @@ test("the upgraded pod can drill space rocks below it", () => {
     y: target.y - 0.5,
     upgrades: { drill: 5, thruster: 2 },
   });
-  player.drillTimer = 1;
-  updatePlayer(player, world, { down: true }, 1 / 60);
+  for (let i = 0; i < 40; i++) updatePlayer(player, world, { down: true }, 1 / 60);
 
   assert.equal(world.isMined(target.x, target.y), true);
 });

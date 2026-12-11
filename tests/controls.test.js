@@ -42,3 +42,16 @@ test("touch holds survive one pointer releasing before another", () => {
   assert.equal(controls.getState().left, false);
   assert.equal(button.attributes.get("aria-pressed"), "false");
 });
+
+test("cancelled touch input releases its control", () => {
+  const button = new FakeButton("down");
+  const root = { querySelectorAll: selector => selector === "[data-control]" ? [button] : [] };
+  globalThis.window = { addEventListener() {} };
+  const controls = new Controls(root);
+
+  button.dispatch("pointerdown", 7);
+  button.dispatch("pointercancel", 7);
+
+  assert.equal(controls.getState().down, false);
+  assert.equal(button.attributes.get("aria-pressed"), "false");
+});

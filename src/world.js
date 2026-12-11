@@ -77,6 +77,7 @@ export class World {
   }
 
   isSolid(x, y) {
+    if (y < MIN_Y || y > MAX_Y) return true;
     const tile = this.tileAt(x, y);
     return Boolean(tile && tile.type !== "vent");
   }

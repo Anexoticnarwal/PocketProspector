@@ -2,7 +2,8 @@ import { MAX_Y, MIN_Y, MINERALS, TILE, WORLD_WIDTH } from "./config.js";
 import { AudioEngine } from "./audio.js";
 import { Controls } from "./controls.js";
 import { Particles } from "./particles.js";
-import { Player, updatePlayer, useItem } from "./player.js";
+import { Player, recoverPlayer, updatePlayer, useItem } from "./player.js";
+import { decodeSave } from "./save.js";
 import { UI } from "./ui.js";
 import { World, worldHash } from "./world.js";
 
@@ -15,8 +16,29 @@ const controls = new Controls(gameRoot);
 const audio = new AudioEngine();
 const ui = new UI();
 const STORAGE_KEY = "pocket-prospector-save-v1";
+const PREFERENCES_KEY = "pocket-prospector-preferences-v1";
 let saved = null;
-try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null"); } catch { saved = null; }
+let saveProblem = false;
+let preferences = { haptics: false, leftHanded: false };
+try {
+  saved = decodeSave(localStorage.getItem(STORAGE_KEY));
+} catch (error) {
+  saveProblem = true;
+  console.error("Could not load the saved expedition", error);
+}
+try {
+  const storedPreferences = JSON.parse(localStorage.getItem(PREFERENCES_KEY) || "null");
+  if (storedPreferences && typeof storedPreferences === "object") {
+    preferences = {
+      haptics: storedPreferences.haptics === true,
+      leftHanded: storedPreferences.leftHanded === true,
+    };
+  }
+} catch (error) {
+  console.warn("Could not load game preferences", error);
+}
+controls.setHaptics(preferences.haptics);
+document.querySelector(".touch-controls").classList.toggle("left-handed", preferences.leftHanded);
 let player = new Player(saved?.player);
 if (saved?.mined) world.mined = new Set(saved.mined);
 let running = false;
@@ -47,8 +69,12 @@ new ResizeObserver(resize).observe(gameRoot);
 resize();
 
 function save() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ player: player.serialize(), mined: [...world.mined] })); }
-  catch { ui.toast("Save unavailable on this device"); }
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 2, player: player.serialize(), mined: [...world.mined] }));
+  } catch (error) {
+    console.error("Could not save the expedition", error);
+    ui.toast("Save unavailable on this device");
+  }
 }
 
 function hooks() {
@@ -58,6 +84,12 @@ function hooks() {
     shake: amount => { shake = Math.max(shake, amount); },
     damage: amount => particles.burst(player.x, player.y, "#ff6d54", 8, `-${Math.ceil(amount)} HP`),
     float: (text, x, y) => particles.burst(x, y, "#9fe9d7", 1, text),
+    mine: (tile, x, y) => particles.burst(
+      x + 0.5,
+      y + 0.5,
+      tile.mineral?.color ?? world.getTileInfo(tile.type).color,
+      tile.type === "mineral" ? 10 : 6,
+    ),
     fail: () => {
       if (player.dead) return;
       player.dead = true;
@@ -71,13 +103,8 @@ function hooks() {
 }
 
 function rescue() {
-  player.cash = Math.floor(player.cash * 0.8);
-  player.inventory = [];
-  player.x = 30.5; player.y = 0.55; player.vx = 0; player.vy = 0;
-  player.hull = Math.max(30, Math.ceil(player.maxHull * 0.6));
-  player.fuel = Math.max(30, Math.ceil(player.maxFuel * 0.6));
-  player.oxygen = player.maxOxygen;
-  player.dead = false; player.invulnerable = 2;
+  recoverPlayer(player);
+  running = true;
   save();
   ui.toast("Rescued. Your expedition can continue.");
   updateHUD();
@@ -110,8 +137,10 @@ function buy(id) {
 function interact() {
   const building = world.getBuildingAt(player.x);
   if (!building || player.y > 1.3) { ui.toast("Land beside a base building to interact"); return; }
+  running = false;
   ui.shop(building.id, player, {
     upgrade, buy,
+    resume: () => { running = true; },
     sell: () => {
       const total = player.inventory.reduce((sum, id) => sum + (MINERALS.find(m => m.id === id)?.price ?? 0), 0);
       player.cash += total; player.inventory = []; audio.play("cash"); ui.toast(`Cargo sold for $${total}`); save(); updateHUD();
@@ -135,6 +164,7 @@ function handleActions() {
     if (action === "use-item" && useItem(player, world, hooks(), itemOrder[selectedItem])) {
       save(); updateItemButton();
     }
+    if (!running) return;
     if (action === "cycle-item") {
       selectedItem = (selectedItem + 1) % itemOrder.length;
       updateItemButton();
@@ -155,6 +185,7 @@ function update(dt) {
   if (!running) return;
   elapsed += dt;
   handleActions();
+  if (!running) return;
   const input = controls.getState();
   input.up ||= controls.pressed(" ", "space");
   updatePlayer(player, world, input, dt, hooks());
@@ -164,7 +195,9 @@ function update(dt) {
   camera.y += (player.y - camera.y) * Math.min(1, dt * 4);
   ui.update(player);
   const building = player.y <= 1.4 && world.getBuildingAt(player.x);
-  document.querySelector("#prompt").textContent = building ? `Press E / SHOP · ${building.name}` : player.y > 200 ? "ABYSSAL TRENCH · pressure increases with depth" : "";
+  const prompt = building ? `Press E / SHOP · ${building.name}` : player.y > 200 ? "ABYSSAL TRENCH · pressure increases with depth" : "";
+  const promptElement = document.querySelector("#prompt");
+  if (promptElement.textContent !== prompt) promptElement.textContent = prompt;
 }
 
 function render() {
@@ -457,27 +490,60 @@ document.querySelector("#mute-button").addEventListener("click", event => {
   event.currentTarget.textContent = audio.muted ? "×" : "♪";
   event.currentTarget.setAttribute("aria-label", audio.muted ? "Unmute sound" : "Mute sound");
 });
+document.querySelector("#settings-button").addEventListener("click", () => {
+  if (!running) return;
+  running = false;
+  ui.settings(preferences, {
+    resume: () => { running = true; },
+    toggleHaptics: () => {
+      preferences.haptics = !preferences.haptics;
+      controls.setHaptics(preferences.haptics);
+      savePreferences();
+    },
+    toggleLayout: () => {
+      preferences.leftHanded = !preferences.leftHanded;
+      document.querySelector(".touch-controls").classList.toggle("left-handed", preferences.leftHanded);
+      savePreferences();
+    },
+  });
+});
 document.querySelector("#pause-button").addEventListener("click", () => {
   if (!running) return;
   running = false; save();
   ui.pause(() => { running = true; }, () => {
-    localStorage.removeItem(STORAGE_KEY);
-    world.mined.clear(); player = new Player(); updateItemButton(); updateHUD();
-    ui.menu(() => { running = true; }, resetSave, false);
+    if (!resetSave()) return false;
+    return () => ui.menu(() => { running = true; }, resetSave, false);
   });
 });
+function savePreferences() {
+  try {
+    localStorage.setItem(PREFERENCES_KEY, JSON.stringify(preferences));
+  } catch (error) {
+    console.error("Could not save game preferences", error);
+    ui.toast("Settings could not be saved");
+  }
+}
+
 function resetSave() {
-  localStorage.removeItem(STORAGE_KEY);
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch (error) {
+    console.error("Could not reset the saved expedition", error);
+    ui.toast("Save reset failed");
+    return false;
+  }
   world.mined.clear();
   player = new Player();
   running = false;
   updateItemButton();
   updateHUD();
+  saveProblem = false;
+  return true;
 }
 
 ui.update(player);
 updateItemButton();
-ui.menu(() => { audio.ensure(); running = true; save(); }, resetSave, Boolean(saved));
+ui.menu(() => { audio.ensure(); running = true; save(); }, resetSave, Boolean(saved), saveProblem);
 
 function frame(time) {
   if (!lastTime) lastTime = time;

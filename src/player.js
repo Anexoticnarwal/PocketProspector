@@ -16,6 +16,8 @@ export class Player {
     this.width = 0.72;
     this.height = 0.82;
     this.drillTimer = 0;
+    this.drillTarget = null;
+    this.blockedDrillTarget = null;
     this.invulnerable = 0;
     this.dead = false;
     this.maxHull = UPGRADES.hull.values[this.upgrades.hull];
@@ -36,6 +38,23 @@ export class Player {
   }
 }
 
+export function recoverPlayer(player) {
+  player.cash = Math.floor(player.cash * 0.8);
+  player.inventory = [];
+  player.x = 30.5;
+  player.y = 0.55;
+  player.vx = 0;
+  player.vy = 0;
+  player.drillTimer = 0;
+  player.drillTarget = null;
+  player.blockedDrillTarget = null;
+  player.hull = Math.max(30, Math.ceil(player.maxHull * 0.6));
+  player.fuel = Math.max(30, Math.ceil(player.maxFuel * 0.6));
+  player.oxygen = player.maxOxygen;
+  player.dead = false;
+  player.invulnerable = 2;
+}
+
 export function updatePlayer(player, world, input, dt, hooks = {}) {
   if (player.dead) return;
   const inWater = player.y > 200;
@@ -51,14 +70,12 @@ export function updatePlayer(player, world, input, dt, hooks = {}) {
     const grounded = world.isSolid(player.x, player.y + player.height / 2 + 0.06);
     if (grounded || inWater || player.upgrades.thruster > 0) {
       player.vx += moveX * (grounded ? 180 : 115) * dt;
-      if (input.drillLeft || input.drillRight) tryDrill(player, world, input, dt, hooks);
     }
   }
   if (input.up && player.upgrades.thruster > 0) {
     player.vy -= thrust * (inWater && player.upgrades.thruster >= 3 ? 1.8 : 1) * dt;
     player.fuel -= burn * 1.7 * dt;
   }
-  if (input.down && !input.up) tryDrill(player, world, { ...input, down: true }, dt, hooks);
   if (input.left || input.right) player.fuel -= burn * 0.16 * dt;
   player.fuel -= burn * 0.08 * dt;
   player.vx *= Math.pow(inWater ? 0.82 : inSpace ? 0.995 : 0.91, dt * 60);
@@ -71,9 +88,23 @@ export function updatePlayer(player, world, input, dt, hooks = {}) {
   if (player.y < -20 && player.upgrades.thruster < 2) {
     player.y = -19.5;
     player.vy = Math.max(0, player.vy);
-    hooks.toast?.("Thruster Tier 2 required for space");
+    if (!player.spaceAccessWarned) {
+      hooks.toast?.("Thruster Tier 2 required for space");
+      player.spaceAccessWarned = true;
+    }
+  } else if (player.y > -18.5 || player.upgrades.thruster >= 2) {
+    player.spaceAccessWarned = false;
   }
   player.x = Math.max(0.4, Math.min(59.6, player.x));
+  if (input.down && !input.up) {
+    tryDrill(player, world, { ...input, down: true }, dt, hooks);
+  } else if (moveX && (input.drillLeft || input.drillRight)) {
+    tryDrill(player, world, input, dt, hooks);
+  } else {
+    player.drillTimer = 0;
+    player.drillTarget = null;
+    player.blockedDrillTarget = null;
+  }
   player.fuel = Math.max(0, Math.min(player.maxFuel, player.fuel));
 
   const pressureSafe = player.upgrades.hull >= 3;
@@ -114,26 +145,53 @@ function moveAxis(player, world, dx, dy, hooks) {
 }
 
 function tryDrill(player, world, input, dt, hooks) {
-  player.drillTimer += dt;
-  const interval = Math.max(0.13, 0.8 - player.upgrades.drill * 0.13);
-  if (player.drillTimer < interval) return;
-  player.drillTimer = 0;
   const horizontal = input.drillLeft || input.drillRight;
   const grounded = world.isSolid(player.x, player.y + player.height / 2 + 0.06);
-  if (horizontal && !grounded && !input.down) return;
+  if (horizontal && !grounded && !input.down) {
+    player.drillTimer = 0;
+    player.drillTarget = null;
+    player.blockedDrillTarget = null;
+    return;
+  }
   let x = Math.floor(player.x);
   let y = Math.floor(player.y + player.height / 2 + 0.12);
   if (input.drillLeft && grounded) x = Math.floor(player.x - 0.8);
   if (input.drillRight && grounded) x = Math.floor(player.x + 0.8);
   if (!input.down && !input.drillLeft && !input.drillRight) return;
-  if (y === 0 || y < MIN_Y || y > MAX_Y) return;
-  const tile = world.tileAt(x, y);
-  if (!tile || tile.type === "boundary" || tile.type === "vent") return;
-  const required = tile.type === "mineral" ? tile.mineral.tier : tile.type === "granite" ? 1 : tile.type === "obsidian" ? 2 : tile.type === "ocean" ? 3 : tile.type === "spaceRock" ? 4 : 0;
-  if (required > player.upgrades.drill) {
-    hooks.toast?.(`Drill tier ${required} required`);
+  if (y === 0 || y < MIN_Y || y > MAX_Y) {
+    player.drillTimer = 0;
+    player.drillTarget = null;
+    player.blockedDrillTarget = null;
     return;
   }
+  const tile = world.tileAt(x, y);
+  if (!tile || tile.type === "boundary" || tile.type === "vent") {
+    player.drillTimer = 0;
+    player.drillTarget = null;
+    player.blockedDrillTarget = null;
+    return;
+  }
+  const required = tile.type === "mineral" ? tile.mineral.tier : tile.type === "granite" ? 1 : tile.type === "obsidian" ? 2 : tile.type === "ocean" ? 3 : tile.type === "spaceRock" ? 4 : 0;
+  if (required > player.upgrades.drill) {
+    const target = `${x},${y}`;
+    if (player.blockedDrillTarget !== target) hooks.toast?.(`Drill tier ${required} required`);
+    player.blockedDrillTarget = target;
+    player.drillTarget = null;
+    player.drillTimer = 0;
+    return;
+  }
+  player.blockedDrillTarget = null;
+  const target = `${x},${y}`;
+  if (player.drillTarget !== target) {
+    player.drillTarget = target;
+    player.drillTimer = 0;
+  }
+  player.drillTimer += dt;
+  const hardness = tile.type === "lava" ? 1 : world.getTileInfo(tile.type).hardness;
+  const interval = PHYSICS.drillSeconds[player.upgrades.drill] * hardness;
+  if (player.drillTimer < interval) return;
+  player.drillTimer = 0;
+  player.drillTarget = null;
   if (tile.type === "lava") {
     if (player.invulnerable <= 0) {
       player.hull -= 28;
@@ -164,7 +222,8 @@ function tryDrill(player, world, input, dt, hooks) {
   } else {
     hooks.audio?.play(tile.type === "spaceRock" ? "plasma" : "drill");
   }
-  world.mine(x, y);
+  const mined = world.mine(x, y);
+  if (mined) hooks.mine?.(mined, x, y);
 }
 
 export function useItem(player, world, hooks = {}, selectedId = "fuel") {
@@ -172,6 +231,8 @@ export function useItem(player, world, hooks = {}, selectedId = "fuel") {
   if (selectedId === "teleport" && available.teleport > 0) {
     available.teleport--;
     player.x = 30.5; player.y = 0.55; player.vx = 0; player.vy = 0;
+    player.drillTimer = 0;
+    player.drillTarget = null;
     hooks.toast?.("Emergency teleport complete");
     return true;
   }
@@ -194,7 +255,10 @@ export function useItem(player, world, hooks = {}, selectedId = "fuel") {
     for (let y = cy - 1; y <= cy + 1; y++) for (let x = cx - 1; x <= cx + 1; x++) {
       const tile = world.tileAt(x, y);
       if (tile?.type === "mineral" && player.inventory.length < player.maxCargo) player.inventory.push(tile.mineral.id);
-      if (tile && tile.type !== "lava" && tile.type !== "vent") world.mine(x, y);
+      if (tile && tile.type !== "lava" && tile.type !== "vent") {
+        const mined = world.mine(x, y);
+        if (mined) hooks.mine?.(mined, x, y);
+      }
     }
     hooks.shake?.(5);
     hooks.audio?.play("explosion");
