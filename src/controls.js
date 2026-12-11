@@ -5,6 +5,7 @@ export class Controls {
     this.actions = [];
     this.pointerControls = new Map();
     this.controlPointers = new Map();
+    this.hapticsEnabled = false;
     window.addEventListener("keydown", event => {
       const key = event.key.toLowerCase();
       if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) event.preventDefault();
@@ -18,6 +19,7 @@ export class Controls {
       const start = event => {
         event.preventDefault();
         button.setPointerCapture?.(event.pointerId);
+        if (event.pointerType === "touch" && this.hapticsEnabled) navigator.vibrate?.(8);
         this.pointerControls.set(event.pointerId, { control, button });
         const pointers = this.controlPointers.get(control) ?? new Set();
         pointers.add(event.pointerId);
@@ -47,6 +49,8 @@ export class Controls {
     });
     root.querySelectorAll("[data-action]").forEach(button => button.addEventListener("click", () => this.actions.push(button.dataset.action)));
   }
+
+  setHaptics(enabled) { this.hapticsEnabled = enabled; }
 
   clearPointers() {
     this.pointerControls.clear();
