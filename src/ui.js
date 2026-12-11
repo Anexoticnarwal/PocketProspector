@@ -67,7 +67,7 @@ export class UI {
   }
 
   menu(onStart, onReset, saved) {
-    this.show("A new frontier awaits", `<p class="modal-copy">Drill through the crust, dive into the abyss, and prospect the stars. Upgrade your pod, sell what you find, and make it back to base.</p><p class="modal-copy">${saved ? "A saved expedition is ready to continue." : "Your pod is fueled and ready."} <strong>WASD / arrows</strong> move and drill; <strong>Space</strong> thrusts.</p><div class="menu-actions"><button class="game-button primary" data-action="start">${saved ? "Continue" : "Start Prospecting"}</button><button class="game-button" data-action="reset">Reset Save</button></div>`, action => {
+    this.show("A new frontier awaits", `<p class="modal-copy">Drill through the crust, dive into the abyss, and prospect the stars. Upgrade your pod, sell what you find, and make it back to base.</p><p class="modal-copy">${saved ? "A saved expedition is ready to continue." : "Your pod is fueled and ready."} <strong>WASD / arrows</strong> move and drill; <strong>Space</strong> thrusts. Touch controls work on phones.</p><div class="menu-actions"><button class="game-button primary" data-action="start">${saved ? "Continue" : "Start Prospecting"}</button><button class="game-button" data-action="reset">Reset Save</button></div>`, action => {
       if (action === "start") { this.close(); onStart(); }
       if (action === "reset") { onReset(); this.toast("Save reset"); this.close(); this.menu(onStart, onReset, false); }
     });
