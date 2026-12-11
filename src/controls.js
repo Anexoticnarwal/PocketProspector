@@ -3,23 +3,59 @@ export class Controls {
     this.root = root;
     this.held = new Set();
     this.actions = [];
+    this.pointerControls = new Map();
+    this.controlPointers = new Map();
     window.addEventListener("keydown", event => {
       const key = event.key.toLowerCase();
       if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) event.preventDefault();
       this.held.add(key);
     });
     window.addEventListener("keyup", event => this.held.delete(event.key.toLowerCase()));
-    window.addEventListener("blur", () => this.held.clear());
+    window.addEventListener("blur", () => this.clearPointers());
     root.querySelectorAll("[data-control]").forEach(button => {
       const control = button.dataset.control;
-      const start = event => { event.preventDefault(); this.held.add(control); button.classList.add("active"); };
-      const end = event => { event.preventDefault(); this.held.delete(control); button.classList.remove("active"); };
+      button.setAttribute("aria-pressed", "false");
+      const start = event => {
+        event.preventDefault();
+        button.setPointerCapture?.(event.pointerId);
+        this.pointerControls.set(event.pointerId, { control, button });
+        const pointers = this.controlPointers.get(control) ?? new Set();
+        pointers.add(event.pointerId);
+        this.controlPointers.set(control, pointers);
+        this.held.add(control);
+        button.classList.add("active");
+        button.setAttribute("aria-pressed", "true");
+      };
+      const end = event => {
+        event.preventDefault();
+        const pointer = this.pointerControls.get(event.pointerId);
+        if (!pointer) return;
+        this.pointerControls.delete(event.pointerId);
+        const pointers = this.controlPointers.get(pointer.control);
+        pointers?.delete(event.pointerId);
+        if (!pointers?.size) {
+          this.controlPointers.delete(pointer.control);
+          this.held.delete(pointer.control);
+          pointer.button.classList.remove("active");
+          pointer.button.setAttribute("aria-pressed", "false");
+        }
+      };
       button.addEventListener("pointerdown", start);
       button.addEventListener("pointerup", end);
       button.addEventListener("pointercancel", end);
-      button.addEventListener("pointerleave", end);
+      button.addEventListener("lostpointercapture", end);
     });
     root.querySelectorAll("[data-action]").forEach(button => button.addEventListener("click", () => this.actions.push(button.dataset.action)));
+  }
+
+  clearPointers() {
+    this.pointerControls.clear();
+    this.controlPointers.clear();
+    this.root.querySelectorAll("[data-control]").forEach(button => {
+      button.classList.remove("active");
+      button.setAttribute("aria-pressed", "false");
+    });
+    this.held.clear();
   }
 
   pressed(...keys) { return keys.some(key => this.held.has(key)); }

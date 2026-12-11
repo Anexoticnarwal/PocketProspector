@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#07111c">
     <meta name="description" content="Prospect the depths, ocean trench, and outer space in Pocket Prospector.">
     <link rel="icon" href="data:,">
@@ -35,14 +35,14 @@
         <div class="dpad">
           <button data-control="left" aria-label="Move left">◀</button>
           <button data-control="up" aria-label="Move up">▲</button>
-          <button data-control="down" aria-label="Drill down">▼</button>
+          <button data-control="down" aria-label="Drill down">DRILL</button>
           <button data-control="right" aria-label="Move right">▶</button>
         </div>
         <div class="action-controls">
-          <button data-action="cycle-item" class="cycle-item-button">CYCLE ITEM</button>
-          <button data-control="thrust" class="thrust-button">THRUST</button>
-          <button data-action="use-item" id="item-button" class="item-button">USE FUEL 0</button>
-          <button data-action="interact" class="interact-button">INTERACT</button>
+          <button data-action="cycle-item" class="cycle-item-button" aria-label="Cycle selected item">CYCLE</button>
+          <button data-control="thrust" class="thrust-button" aria-label="Use thrusters">JET</button>
+          <button data-action="use-item" id="item-button" class="item-button" aria-label="Use selected item">USE FUEL 0</button>
+          <button data-action="interact" class="interact-button" aria-label="Interact with nearby building">SHOP</button>
         </div>
       </nav>
       <section id="overlay" class="overlay" aria-modal="true" role="dialog" aria-labelledby="modal-title">

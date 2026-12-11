@@ -26,7 +26,7 @@ export class World {
     const ty = Math.floor(y);
     if (tx < 0 || tx >= WORLD_WIDTH) return { type: "boundary" };
     if (ty < MIN_Y || ty > MAX_Y) return null;
-    if (ty <= 0) return null;
+    if (ty === 0) return null;
     if (this.isMined(tx, ty)) return null;
     const key = this.key(tx, ty);
     if (this.tiles.has(key)) return this.tiles.get(key);
@@ -57,11 +57,13 @@ export class World {
     }
     if (r < 0.018) return { type: "lava" };
     if (r < 0.042) return { type: "gas" };
+    const available = MINERALS.filter(m => m.minY > 0 && m.minY <= y && y < 201);
+    const mineralChance = available.length ? Math.min(0.18, 0.07 + y * 0.00045) : 0;
+    if (r < mineralChance) {
+      return { type: "mineral", mineral: available[Math.floor(hash(x, y, 42) * available.length)] };
+    }
     if (y > 140 && r < 0.38) return { type: "obsidian" };
     if (r < Math.max(0.1, 0.33 - y * 0.0007)) return { type: "granite" };
-    const available = MINERALS.filter(m => m.minY > 0 && m.minY <= y && y < 201);
-    const chance = available.length ? (y < 30 ? 0.035 : Math.min(0.2, 0.045 + y * 0.0005)) : 0;
-    if (r < chance) return { type: "mineral", mineral: available[Math.floor(hash(x, y, 42) * available.length)] };
     return { type: "dirt" };
   }
 

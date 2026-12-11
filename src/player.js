@@ -1,4 +1,4 @@
-import { PHYSICS, START, UPGRADES } from "./config.js";
+import { MAX_Y, MIN_Y, PHYSICS, START, UPGRADES } from "./config.js";
 
 export class Player {
   constructor(saved = null) {
@@ -98,7 +98,12 @@ function moveAxis(player, world, dx, dy, hooks) {
     ];
     const collides = samples.some(([x, y]) => world.isSolid(x, y));
     if (collides) {
-      if (dy > 0 && Math.abs(player.vy) > 2.8) player.hull -= Math.max(0, Math.abs(player.vy) - 2.2) * 1.8;
+      if (dy > 0 && Math.abs(player.vy) > 2.8 && player.invulnerable <= 0) {
+        const damage = Math.max(0, Math.abs(player.vy) - 2.2) * 1.8;
+        player.hull -= damage;
+        player.invulnerable = 0.45;
+        hooks.damage?.(damage);
+      }
       if (dx) player.vx = 0;
       if (dy) player.vy = 0;
       break;
@@ -121,7 +126,7 @@ function tryDrill(player, world, input, dt, hooks) {
   if (input.drillLeft && grounded) x = Math.floor(player.x - 0.8);
   if (input.drillRight && grounded) x = Math.floor(player.x + 0.8);
   if (!input.down && !input.drillLeft && !input.drillRight) return;
-  if (y <= 0 || y > 400) return;
+  if (y === 0 || y < MIN_Y || y > MAX_Y) return;
   const tile = world.tileAt(x, y);
   if (!tile || tile.type === "boundary" || tile.type === "vent") return;
   const required = tile.type === "mineral" ? tile.mineral.tier : tile.type === "granite" ? 1 : tile.type === "obsidian" ? 2 : tile.type === "ocean" ? 3 : tile.type === "spaceRock" ? 4 : 0;
@@ -130,18 +135,22 @@ function tryDrill(player, world, input, dt, hooks) {
     return;
   }
   if (tile.type === "lava") {
-    player.hull -= 28;
-    player.invulnerable = 0.5;
-    hooks.damage?.(28);
-    hooks.shake?.(8);
-    hooks.audio?.play("explosion");
+    if (player.invulnerable <= 0) {
+      player.hull -= 28;
+      player.invulnerable = 0.65;
+      hooks.damage?.(28);
+      hooks.shake?.(8);
+      hooks.audio?.play("explosion");
+    }
   }
   if (tile.type === "gas") {
-    player.hull -= 12;
-    player.invulnerable = 0.4;
-    hooks.damage?.(12);
-    hooks.shake?.(4);
-    hooks.audio?.play("explosion");
+    if (player.invulnerable <= 0) {
+      player.hull -= 12;
+      player.invulnerable = 0.65;
+      hooks.damage?.(12);
+      hooks.shake?.(4);
+      hooks.audio?.play("explosion");
+    }
     hooks.toast?.("Gas pocket ignited!");
   }
   if (tile.type === "mineral") {
